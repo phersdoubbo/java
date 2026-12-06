@@ -1,0 +1,68 @@
+{
+  "version": "0.2.0",
+  "configurations": [
+    {
+      "type": "java",
+      "name": "TaskBoard (local H2)",
+      "request": "launch",
+      "mainClass": "com.example.taskboard.Main",
+      "projectName": "taskboard",
+      "preLaunchTask": "check tester target",
+      "env": {
+        "SPRING_PROFILES_ACTIVE": "local"
+      }
+    },
+    {
+      "type": "java",
+      "name": "TaskBoard (vazquezulloa default)",
+      "request": "launch",
+      "mainClass": "com.example.taskboard.Main",
+      "projectName": "taskboard",
+      "preLaunchTask": "check tester target"
+    },
+    {
+      "type": "java",
+      "name": "TaskBoard (vazquezulloa Redis / test tenant)",
+      "request": "launch",
+      "mainClass": "com.example.taskboard.Main",
+      "projectName": "taskboard",
+      "env": {
+        "SPRING_PROFILES_ACTIVE": "remote-redis",
+        "REDIS_HOST": "208.87.133.190",
+        "REDIS_PORT": "6379",
+        "REDIS_USER": "test",
+        "TASKBOARD_REDIS_KEY_PREFIX": "test:",
+        "PGUSER": "test",
+        "PGDATABASE": "test",
+        "KAFKA_USERNAME": "test",
+        "REDIS_PASSWORD": "${env:EXT_test_REDIS_PASSWORD}",
+        "PGPASSWORD": "${env:EXT_test_POSTGRES_PASSWORD}",
+        "KAFKA_PASSWORD": "${env:EXT_test_KAFKA_PASSWORD}"
+      }
+    },
+
+    {
+      "type": "java",
+      "name": "TaskBoard (test tenant, HTTPS :8081)",
+      "request": "launch",
+      "mainClass": "com.example.taskboard.Main",
+      "projectName": "taskboard",
+      "env": {
+        "SPRING_PROFILES_ACTIVE": "remote-redis",
+        "TASKBOARD_SSL_ENABLED": "true",
+        "TASKBOARD_SSL_CERTIFICATE": "file:${workspaceFolder}/.certs/localhost.pem",
+        "TASKBOARD_SSL_KEY": "file:${workspaceFolder}/.certs/localhost-key.pem",
+        "REDIS_HOST": "208.87.133.190",
+        "REDIS_PORT": "6379",
+        "REDIS_USER": "test",
+        "TASKBOARD_REDIS_KEY_PREFIX": "test:",
+        "PGUSER": "test",
+        "PGDATABASE": "test",
+        "KAFKA_USERNAME": "test",
+        "REDIS_PASSWORD": "${env:EXT_test_REDIS_PASSWORD}",
+        "PGPASSWORD": "${env:EXT_test_POSTGRES_PASSWORD}",
+        "KAFKA_PASSWORD": "${env:EXT_test_KAFKA_PASSWORD}"
+      }
+    }
+  ]
+}

@@ -1,0 +1,287 @@
+{
+  "id": "taskboard-api-42",
+  "name": "Task Board API (Boot 4.2)",
+  "description": "Task Board API is a Spring Boot 4.2 / Java 21 REST service that keeps a task board in PostgreSQL and wraps it with Redis, Kafka and Actuator. It is the live target this suite tests, running locally at https://localhost:8081.\n\nWhat the project does\n- A task has a title (unique, trimmed), an optional description and a status: TODO → IN_PROGRESS → DONE via /complete.\n- POST /api/tasks creates a task and answers 201 with a Location header; posting a title that already exists returns that task instead of failing.\n- GET /api/tasks pages, sorts and filters by status (?status=TODO|IN_PROGRESS|DONE); GET /api/tasks/{id} is cached in Redis under tasks::<id>.\n- PUT /api/tasks/{id} updates (409 when the title belongs to another task), POST /api/tasks/{id}/complete publishes a TaskCompleted event to Kafka, DELETE answers 204.\n- Flyway owns the schema. Errors are RFC 7807 problem+json: 400 validation, 401 auth, 404 unknown id, 409 duplicate title, 500 without a stack trace.\n- /actuator/health reports db, redis and (only when enabled) kafka; springdoc serves /v3/api-docs and /swagger-ui.html. Authentication is a demo token controller — there is no Spring Security, so only /api/auth/me reads the bearer header.\n\nWhat this suite checks\n- /api/hello and /api/di-demo (the dependency-injection demo endpoint).\n- The Boot 4 runtime: /actuator/health reports the db component UP (the overall status can be 503 because the test tenant Redis ACL user may not run INFO, so its component reads DOWN) and /v3/api-docs is an OpenAPI 3.x document.\n- /api/redis/ping and the INCR counter against the hosted Redis.\n- Demo login: POST /api/auth/token (ana / secret) returns a bearer token in the body and in X-Auth-Token; the suite captures it from the header and reuses it for /api/auth/me. Tokens live in memory, so a restart signs everyone out.\n- The full task lifecycle: create → read by id → read the captured Location URL → list → update → complete → list DONE → delete → 404.\n- The rejections: /api/auth/me without a token (401), wrong credentials (401), blank title (400), unknown id (404).\n- Hosted Redis: /api/redis/ping and the INCR counter.\n- Perf repeats the authenticated /api/auth/me 50 times with 5 requests in flight.\n\nRunning it\nStart the service from the project with ./run.sh (HTTPS on :8081 using the local mkcert certificate). If the browser blocks the certificate, open https://localhost:8081/api/hello once and accept it, then run the suite. Redis must be reachable for the redis tests; Kafka is optional and only opened when TASKBOARD_KAFKA_ENABLED=true.",
+  "target": "https://localhost:8081",
+  "headers": {
+    "Accept": "application/json"
+  },
+  "timeoutMs": 10000,
+  "tests": [
+    {
+      "name": "hello",
+      "method": "GET",
+      "path": "/api/hello",
+      "expect": {
+        "status": 200,
+        "body": {
+          "application": "taskboard",
+          "message": "*"
+        },
+        "maxMs": 1000
+      }
+    },
+    {
+      "name": "health",
+      "method": "GET",
+      "path": "/actuator/health",
+      "expect": {
+        "status": [
+          200,
+          503
+        ],
+        "body": {
+          "components": {
+            "db": {
+              "status": "UP"
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "api docs",
+      "method": "GET",
+      "path": "/v3/api-docs",
+      "expect": {
+        "status": 200,
+        "contains": "\"openapi\":\"3."
+      }
+    },
+    {
+      "name": "di-demo",
+      "method": "GET",
+      "path": "/api/di-demo?title=%20%20hello%20Task%20",
+      "expect": {
+        "status": 200,
+        "body": {
+          "primary": "hello Task",
+          "upper": "HELLO TASK"
+        }
+      }
+    },
+    {
+      "name": "log in",
+      "method": "POST",
+      "path": "/api/auth/token",
+      "auth": false,
+      "body": {
+        "username": "ana",
+        "password": "secret"
+      },
+      "expect": {
+        "status": 200,
+        "body": {
+          "tokenType": "Bearer",
+          "user": "ana",
+          "expiresIn": "*"
+        },
+        "headers": {
+          "X-Auth-Token": "/.+/"
+        }
+      },
+      "capture": {
+        "token": "header.X-Auth-Token"
+      }
+    },
+    {
+      "name": "me with the captured token",
+      "method": "GET",
+      "path": "/api/auth/me",
+      "auth": "{{token}}",
+      "expect": {
+        "status": 200,
+        "body": {
+          "user": "ana",
+          "expiresIn": "*"
+        }
+      }
+    },
+    {
+      "name": "me without a token",
+      "method": "GET",
+      "path": "/api/auth/me",
+      "auth": false,
+      "expect": {
+        "status": 401
+      }
+    },
+    {
+      "name": "bad credentials",
+      "method": "POST",
+      "path": "/api/auth/token",
+      "auth": false,
+      "body": {
+        "username": "ana",
+        "password": "wrong"
+      },
+      "expect": {
+        "status": 401
+      }
+    },
+    {
+      "name": "create task",
+      "method": "POST",
+      "path": "/api/tasks",
+      "body": {
+        "title": "Tester Suite Task",
+        "description": "created from vazquezulloa.com/tester"
+      },
+      "expect": {
+        "status": 201,
+        "body": {
+          "id": "*",
+          "title": "Tester Suite Task",
+          "description": "created from vazquezulloa.com/tester",
+          "status": "TODO"
+        }
+      },
+      "capture": {
+        "taskId": "id",
+        "location": "header.Location"
+      }
+    },
+    {
+      "name": "get task",
+      "method": "GET",
+      "path": "/api/tasks/{{taskId}}",
+      "expect": {
+        "status": 200,
+        "body": {
+          "id": "{{taskId}}",
+          "title": "Tester Suite Task",
+          "status": "TODO"
+        }
+      }
+    },
+    {
+      "name": "get task from the captured Location header",
+      "method": "GET",
+      "path": "{{location}}",
+      "expect": {
+        "status": 200,
+        "body": {
+          "id": "{{taskId}}"
+        }
+      }
+    },
+    {
+      "name": "list tasks",
+      "method": "GET",
+      "path": "/api/tasks",
+      "expect": {
+        "status": 200,
+        "body": {
+          "content": "*",
+          "page": {
+            "totalElements": "*"
+          }
+        }
+      }
+    },
+    {
+      "name": "update task",
+      "method": "PUT",
+      "path": "/api/tasks/{{taskId}}",
+      "body": {
+        "title": "Tester Suite Task Updated",
+        "description": "updated from tester"
+      },
+      "expect": {
+        "status": 200,
+        "body": {
+          "id": "{{taskId}}",
+          "title": "Tester Suite Task Updated",
+          "description": "updated from tester",
+          "status": "TODO"
+        }
+      }
+    },
+    {
+      "name": "complete task",
+      "method": "POST",
+      "path": "/api/tasks/{{taskId}}/complete",
+      "expect": {
+        "status": 200,
+        "body": {
+          "id": "{{taskId}}",
+          "status": "DONE"
+        }
+      }
+    },
+    {
+      "name": "list done",
+      "method": "GET",
+      "path": "/api/tasks?status=DONE",
+      "expect": {
+        "status": 200,
+        "body": {
+          "content": "*"
+        }
+      }
+    },
+    {
+      "name": "delete task",
+      "method": "DELETE",
+      "path": "/api/tasks/{{taskId}}",
+      "expect": {
+        "status": 204
+      }
+    },
+    {
+      "name": "get missing",
+      "method": "GET",
+      "path": "/api/tasks/{{taskId}}",
+      "expect": {
+        "status": 404
+      }
+    },
+    {
+      "name": "create blank title",
+      "method": "POST",
+      "path": "/api/tasks",
+      "body": {
+        "title": "  ",
+        "description": "should fail validation"
+      },
+      "expect": {
+        "status": 400
+      }
+    },
+    {
+      "name": "get nonexistent",
+      "method": "GET",
+      "path": "/api/tasks/999999",
+      "expect": {
+        "status": 404
+      }
+    },
+    {
+      "name": "redis ping",
+      "method": "GET",
+      "path": "/api/redis/ping",
+      "expect": {
+        "status": 200,
+        "body": {
+          "pong": "PONG"
+        }
+      }
+    },
+    {
+      "name": "redis counter",
+      "method": "POST",
+      "path": "/api/redis/counter",
+      "expect": {
+        "status": 200,
+        "body": {
+          "value": "*"
+        }
+      }
+    }
+  ],
+  "perf": {
+    "test": "me with the captured token",
+    "requests": 50,
+    "concurrency": 5
+  }
+}

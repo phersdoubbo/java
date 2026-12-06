@@ -1,0 +1,139 @@
+# Default profile → SSDNodes / vazquezulloa (208.87.133.190).
+# All secrets come from ENVIRONMENT VARIABLES only (export in shell or ~/.zshrc).
+# Values: https://qallsolutions.com/infrastructure/#access
+#
+# Disposable "test" tenant (recommended for local development):
+#   ./scripts/with-ssdnodes-test.sh ./mvnw spring-boot:run
+#   → sources ~/.secrets_home/.ssdnodes-infra-test.sh
+#   → REDIS_USER=test, TASKBOARD_REDIS_KEY_PREFIX=test: (ACL keys test:*)
+#   → PGUSER/PGDATABASE=test
+#
+# Manual exports:
+#   export PGUSER=... PGPASSWORD=... PGDATABASE=...
+#   export REDIS_USER=... REDIS_PASSWORD=...
+#   export KAFKA_USERNAME=... KAFKA_PASSWORD=...
+#
+# Optional overrides: TASKBOARD_DB_URL, REDIS_HOST, REDIS_PORT, KAFKA_BROKERS,
+#                     TASKBOARD_REDIS_KEY_PREFIX
+#
+# Offline H2:  SPRING_PROFILES_ACTIVE=local
+# Unit tests:  profile "test"
+
+
+spring:
+  application:
+    name: taskboard
+  # Every error — ours or Spring MVC's — answers application/problem+json (RFC 7807),
+  # so a client parses one shape regardless of who rejected the request.
+  mvc:
+    problemdetails:
+      enabled: true
+  datasource:
+    url: ${TASKBOARD_DB_URL:jdbc:postgresql://208.87.133.190:5432/${PGDATABASE:askquestion}}
+    username: ${PGUSER:aqadmin}
+    password: ${PGPASSWORD:}
+    driver-class-name: org.postgresql.Driver
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: validate
+    properties:
+      hibernate:
+        jdbc:
+          time_zone: UTC
+  flyway:
+    enabled: true
+    locations: classpath:db/migration
+  data:
+    web:
+      pageable:
+        # Without a cap, ?size=1000000 makes Postgres sort and return a million rows.
+        max-page-size: 100
+        # Serialize Page as {content, page:{size,number,totalElements,totalPages}} rather
+        # than Spring Data's unstable internal PageImpl JSON. Set here instead of with
+        # @EnableSpringDataWebSupport so Boot's spring.data.web.* wiring stays active.
+        serialization-mode: via-dto
+    redis:
+      # Published Redis on SSDNodes (6379). Local Colima mapping 6380 is NOT used here.
+      host: ${REDIS_HOST:208.87.133.190}
+      port: ${REDIS_PORT:6379}
+      username: ${REDIS_USER:internal}
+      password: ${REDIS_PASSWORD:}
+  cache:
+    type: redis
+  # Only active when taskboard.kafka.enabled=true, but the client config is always here
+  # so enabling it is one env var and no code change.
+  kafka:
+    bootstrap-servers: ${KAFKA_BROKERS:208.87.133.190:9092}
+    producer:
+      key-serializer: org.apache.kafka.common.serialization.StringSerializer
+      value-serializer: org.springframework.kafka.support.serializer.JsonSerializer
+    consumer:
+      key-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+      # ErrorHandlingDeserializer wraps a bad payload so it reaches the error handler
+      # (and the dead-letter topic) instead of killing the listener container.
+      value-deserializer: org.springframework.kafka.support.serializer.ErrorHandlingDeserializer
+      properties:
+        spring.deserializer.value.delegate.class: org.springframework.kafka.support.serializer.JsonDeserializer
+        spring.json.value.default.type: com.example.taskboard.messaging.TaskEventMessage
+        spring.json.trusted.packages: com.example.taskboard.messaging
+    listener:
+      # Commit per record: a crash replays at most the record in flight (at-least-once).
+      ack-mode: record
+    # Inherited by the producer, consumer and admin clients alike.
+    properties:
+      security.protocol: SASL_PLAINTEXT
+      sasl.mechanism: PLAIN
+      sasl.jaas.config: >-
+        org.apache.kafka.common.security.plain.PlainLoginModule required
+        username="${KAFKA_USERNAME:internal}"
+        password="${KAFKA_PASSWORD:}";
+
+server:
+  port: 8080
+  # HTTPS is opt-in so plain local runs keep working: ./scripts/with-https.sh
+  # turns it on with mkcert PEM files, and then the tester target is
+  # https://localhost:8080 instead of http://localhost:8080.
+  ssl:
+    enabled: ${TASKBOARD_SSL_ENABLED:false}
+    certificate: ${TASKBOARD_SSL_CERTIFICATE:file:./.certs/localhost.pem}
+    certificate-private-key: ${TASKBOARD_SSL_KEY:file:./.certs/localhost-key.pem}
+
+logging:
+  level:
+    root: INFO
+    com.example.taskboard: INFO
+
+# health/info are the only endpoints exposed; everything else stays closed.
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info
+  endpoint:
+    health:
+      # Show which component is down (db / redis / kafka), not just a status.
+      show-details: always
+      probes:
+        enabled: true
+  info:
+    # Without this, the `info.*` block below is not published by /actuator/info.
+    env:
+      enabled: true
+
+info:
+  app:
+    name: ${spring.application.name}
+
+taskboard:
+  greeting: Task Board is up
+  kafka:
+    # Off by default: tests, the local H2 profile and the tester suite must never need a
+    # broker. Turn on with TASKBOARD_KAFKA_ENABLED=true.
+    enabled: ${TASKBOARD_KAFKA_ENABLED:false}
+    topic: ${TASKBOARD_KAFKA_TOPIC:taskboard.task-events}
+    group-id: ${TASKBOARD_KAFKA_GROUP:taskboard-events-logger}
+    partitions: ${TASKBOARD_KAFKA_PARTITIONS:3}
+  # External Redis ACL users may only write keys "<user>:*" — set prefix accordingly.
+  redis:
+    key-prefix: ${TASKBOARD_REDIS_KEY_PREFIX:taskboard:}

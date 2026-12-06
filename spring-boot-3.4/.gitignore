@@ -1,0 +1,29 @@
+# Build
+out/
+target/
+*.log
+*.class
+*.jar
+*.war
+
+# Local H2 file DB (profile=local)
+.data/
+
+# Local TLS material (scripts/with-https.sh → mkcert)
+.certs/
+
+# Local secret dumps (prefer shell env / ~/.zshrc — never commit)
+.env
+*.secrets
+
+
+# IDE
+.idea/
+*.iml
+.classpath
+.project
+.settings/
+# Keep .vscode/launch.json shareable; ignore only local junk if added later
+
+# OS
+.DS_Store

@@ -1,0 +1,27 @@
+# @ActiveProfiles("test") — no Docker/Redis/Postgres required
+
+spring:
+  datasource:
+    url: jdbc:h2:mem:taskboard;MODE=PostgreSQL;DB_CLOSE_DELAY=-1;DATABASE_TO_LOWER=TRUE
+    username: sa
+    password:
+    driver-class-name: org.h2.Driver
+  jpa:
+    hibernate:
+      ddl-auto: validate
+  flyway:
+    enabled: true
+  cache:
+    type: simple
+  autoconfigure:
+    exclude:
+      # Boot 4 module package (see application-local.yml).
+      - org.springframework.boot.data.redis.autoconfigure.DataRedisAutoConfiguration
+      - org.springframework.boot.data.redis.autoconfigure.DataRedisRepositoriesAutoConfiguration
+
+taskboard:
+  greeting: Task Board (test profile)
+  kafka:
+    # Explicit, so `mvn test` can never open a broker connection even if the ambient
+    # environment exports TASKBOARD_KAFKA_ENABLED=true.
+    enabled: false

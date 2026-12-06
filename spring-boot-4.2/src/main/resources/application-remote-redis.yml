@@ -1,0 +1,44 @@
+# H2 for persistence (Postgres :5432 is not published on the SSDNodes host)
+# + vazquezulloa Redis with ACL tenant credentials.
+#
+#   ./scripts/with-ssdnodes-test.sh ./mvnw spring-boot:run
+#   → sets SPRING_PROFILES_ACTIVE=remote-redis and REDIS_* / TASKBOARD_REDIS_KEY_PREFIX
+
+server:
+  # The tester suite for this build targets https://localhost:8081.
+  port: ${SERVER_PORT:8081}
+  # TLS on by default in this profile: it exists for the tester run, whose stored
+  # suite targets https://localhost:8081. The base application.yml keeps it off, so
+  # local/default runs stay on plain http.
+  ssl:
+    enabled: ${TASKBOARD_SSL_ENABLED:true}
+
+spring:
+  datasource:
+    url: jdbc:h2:file:./.data/taskboard-remote;MODE=PostgreSQL;AUTO_SERVER=TRUE;DATABASE_TO_LOWER=TRUE
+    username: sa
+    password:
+    driver-class-name: org.h2.Driver
+  jpa:
+    hibernate:
+      ddl-auto: validate
+  h2:
+    console:
+      enabled: true
+  cache:
+    type: redis
+  data:
+    redis:
+      host: ${REDIS_HOST:208.87.133.190}
+      port: ${REDIS_PORT:6379}
+      username: ${REDIS_USER:test}
+      password: ${REDIS_PASSWORD:}
+
+logging:
+  level:
+    com.example.taskboard: DEBUG
+
+taskboard:
+  greeting: Task Board (remote Redis / test tenant)
+  redis:
+    key-prefix: ${TASKBOARD_REDIS_KEY_PREFIX:test:}

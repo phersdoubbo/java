@@ -1,0 +1,34 @@
+# Offline escape hatch (no vazquezulloa / Colima): H2 + in-memory cache
+#   SPRING_PROFILES_ACTIVE=local ./mvnw spring-boot:run
+
+server:
+  port: 8081
+
+spring:
+  datasource:
+    url: jdbc:h2:file:./.data/taskboard-local;MODE=PostgreSQL;AUTO_SERVER=TRUE;DATABASE_TO_LOWER=TRUE
+    username: sa
+    password:
+    driver-class-name: org.h2.Driver
+  jpa:
+    hibernate:
+      ddl-auto: validate
+  h2:
+    console:
+      enabled: true
+  cache:
+    type: simple
+  autoconfigure:
+    exclude:
+      - org.springframework.boot.autoconfigure.data.redis.RedisAutoConfiguration
+      - org.springframework.boot.autoconfigure.data.redis.RedisRepositoriesAutoConfiguration
+
+logging:
+  level:
+    com.example.taskboard: DEBUG
+
+taskboard:
+  greeting: Task Board (local profile)
+  kafka:
+    # Kafka is off here too, unless TASKBOARD_KAFKA_ENABLED=true is exported.
+    enabled: ${TASKBOARD_KAFKA_ENABLED:false}

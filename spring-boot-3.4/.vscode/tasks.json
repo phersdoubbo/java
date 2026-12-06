@@ -1,0 +1,17 @@
+{
+  "version": "2.0.0",
+  "tasks": [
+    {
+      "label": "check tester target",
+      "detail": "Stops a plain-HTTP run when tester.json expects https",
+      "type": "shell",
+      "command": "bash \"${workspaceFolder}/scripts/check-suite-target.sh\"",
+      "presentation": {
+        "reveal": "always",
+        "panel": "shared",
+        "clear": true
+      },
+      "problemMatcher": []
+    }
+  ]
+}
