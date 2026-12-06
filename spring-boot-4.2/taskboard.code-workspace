@@ -1,0 +1,25 @@
+{
+  "folders": [
+    {
+      "name": "taskboard",
+      "path": "."
+    }
+  ],
+  "settings": {
+    "java.configuration.updateBuildConfiguration": "automatic",
+    "java.import.maven.enabled": true,
+    "java.test.editor.enableShortcuts": true,
+    "java.jdt.ls.java.home": "/opt/homebrew/opt/openjdk/libexec/openjdk.jdk/Contents/Home",
+    "java.configuration.runtimes": [
+      {
+        "name": "JavaSE-21",
+        "path": "/opt/homebrew/opt/openjdk/libexec/openjdk.jdk/Contents/Home",
+        "default": true
+      },
+      {
+        "name": "JavaSE-25",
+        "path": "/opt/homebrew/opt/openjdk/libexec/openjdk.jdk/Contents/Home"
+      }
+    ]
+  }
+}
