@@ -1,0 +1,39 @@
+spring:
+  application:
+    name: corebanking
+  datasource:
+    url: ${COREBANKING_DB_URL:jdbc:h2:mem:corebanking;DB_CLOSE_DELAY=-1}
+    username: ${COREBANKING_DB_USER:sa}
+    password: ${COREBANKING_DB_PASSWORD:}
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: update
+    show-sql: false
+  h2:
+    console:
+      enabled: true
+      path: /h2-console
+  jackson:
+    default-property-inclusion: non_null
+
+server:
+  port: ${SERVER_PORT:8000}
+  address: ${SERVER_ADDRESS:127.0.0.1}
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info
+  endpoint:
+    health:
+      probes:
+        enabled: true
+
+corebanking:
+  jwt:
+    secret: ${COREBANKING_JWT_SECRET:local-only-demo-secret-change-this-before-deploying}
+    expiration-ms: ${COREBANKING_JWT_EXPIRATION_MS:86400000}
+  recurring:
+    process-delay-ms: ${COREBANKING_RECURRING_DELAY_MS:60000}
